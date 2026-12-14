@@ -1,6 +1,5 @@
 import { promises as fs, readFileSync } from "fs";
 import path from "path";
-import https from "https";
 
 // --- Environment Variables ---
 
@@ -8,6 +7,8 @@ const PR_AUTHOR = process.env.PR_AUTHOR || "";
 const PR_AUTHOR_TYPE = process.env.PR_AUTHOR_TYPE || "User";
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN || "";
 const WORKSPACE_PATH = process.env.GITHUB_WORKSPACE || process.cwd();
+const PR_NUMBER = process.env.PR_NUMBER || "";
+const REPOSITORY = process.env.GITHUB_REPOSITORY || "";
 
 // 파일 목록은 개행 구분이다. 공백으로 자르면 유니코드 공백이 든
 // 파일명(records/"y\u2006t\u2006k.json")이 쪼개진다.
@@ -96,56 +97,68 @@ interface ValidationError {
 
 // --- GitHub API ---
 
-function githubGet(urlPath: string): Promise<any> {
-  return new Promise((resolve, reject) => {
-    const options = {
-      hostname: "api.github.com",
-      path: urlPath,
-      headers: {
-        "User-Agent": "is-an-ai-ci",
-        Accept: "application/vnd.github+json",
-        ...(GITHUB_TOKEN ? { Authorization: `Bearer ${GITHUB_TOKEN}` } : {}),
-      },
-    };
-    https.get(options, (res) => {
-      let data = "";
-      res.on("data", (chunk) => (data += chunk));
-      res.on("end", () => {
-        if (res.statusCode && res.statusCode >= 200 && res.statusCode < 300) {
-          resolve(JSON.parse(data));
-        } else {
-          reject(new Error(`GitHub API ${res.statusCode}: ${data}`));
-        }
-      });
-    }).on("error", reject);
+// GITHUB_API_URL is set by GitHub Actions; tests point it at a local server.
+const GITHUB_API = (process.env.GITHUB_API_URL || "https://api.github.com").replace(/\/$/, "");
+
+async function githubGet(urlPath: string): Promise<any> {
+  const res = await fetch(`${GITHUB_API}${urlPath}`, {
+    headers: {
+      "User-Agent": "is-an-ai-ci",
+      Accept: "application/vnd.github+json",
+      ...(GITHUB_TOKEN ? { Authorization: `Bearer ${GITHUB_TOKEN}` } : {}),
+    },
   });
+  const data = await res.text();
+  if (!res.ok) {
+    throw new Error(`GitHub API ${res.status}: ${data}`);
+  }
+  return JSON.parse(data);
 }
 
+/**
+ * Emails the PR author has proven to own.
+ *
+ * - The public profile email: GitHub only lets a verified address be public.
+ * - Commit author emails, but only from commits GitHub links to the PR author's
+ *   account. GitHub links a commit to an account only when the author email is
+ *   a verified address of that account, so a commit with a spoofed
+ *   `git commit --author` email is linked to someone else (or nobody) and
+ *   ignored. The raw `%ae` from `git log` is attacker-controlled and never
+ *   trusted.
+ */
 async function getPrAuthorEmails(): Promise<string[]> {
   if (!PR_AUTHOR) return [];
 
   const emails: string[] = [];
+  const add = (email: string | null | undefined) => {
+    const lower = (email || "").toLowerCase();
+    if (lower && !isNoreplyEmail(lower) && !emails.includes(lower)) emails.push(lower);
+  };
 
   try {
-    const user = await githubGet(`/users/${PR_AUTHOR}`);
-    if (user.email) {
-      emails.push(user.email.toLowerCase());
-    }
+    const user = await githubGet(`/users/${encodeURIComponent(PR_AUTHOR)}`);
+    add(user.email);
   } catch (e) {
     console.warn(`Warning: Failed to fetch GitHub profile for ${PR_AUTHOR}`);
   }
 
-  // Also collect commit author emails from the PR
-  try {
-    const commitEmails = (process.env.COMMIT_EMAILS || "").split(/\r?\n/).filter(Boolean);
-    for (const email of commitEmails) {
-      const lower = email.toLowerCase();
-      if (!isNoreplyEmail(lower) && !emails.includes(lower)) {
-        emails.push(lower);
+  if (PR_NUMBER && REPOSITORY) {
+    try {
+      for (let page = 1; page <= 3; page++) {
+        const commits = await githubGet(
+          `/repos/${REPOSITORY}/pulls/${encodeURIComponent(PR_NUMBER)}/commits?per_page=100&page=${page}`,
+        );
+        if (!Array.isArray(commits) || commits.length === 0) break;
+        for (const commit of commits) {
+          if (commit.author?.login?.toLowerCase() === PR_AUTHOR.toLowerCase()) {
+            add(commit.commit?.author?.email);
+          }
+        }
+        if (commits.length < 100) break;
       }
+    } catch (e) {
+      console.warn(`Warning: Failed to fetch commits of PR #${PR_NUMBER}`);
     }
-  } catch (e) {
-    // Ignore
   }
 
   return emails;
@@ -157,8 +170,10 @@ function isNoreplyEmail(email: string): boolean {
   return NOREPLY_PATTERNS.some((p) => p.test(email));
 }
 
+// Only our own GitHub Apps skip the email ownership check. Anyone can create a
+// GitHub App, so "the author is a Bot" alone proves nothing.
 function isBotAuthor(): boolean {
-  return PR_AUTHOR_TYPE === "Bot" || BOT_AUTHORS.includes(PR_AUTHOR);
+  return PR_AUTHOR_TYPE === "Bot" && BOT_AUTHORS.includes(PR_AUTHOR);
 }
 
 function getSubdomainFromFilename(filePath: string): string {
