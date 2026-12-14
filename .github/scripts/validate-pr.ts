@@ -1,4 +1,4 @@
-import { promises as fs } from "fs";
+import { promises as fs, readFileSync } from "fs";
 import path from "path";
 import https from "https";
 
@@ -17,12 +17,40 @@ const DELETED_FILES = (process.env.DELETED_FILES || "").split(/\r?\n/).filter(Bo
 
 // --- Constants ---
 
-const BLACKLISTED_SUBDOMAINS = [
+// reserved.json 이 예약 이름의 단일 기준이다. 스크립트는 base 브랜치 체크아웃에서
+// 실행되므로 PR 이 이 목록을 바꿔 자기 등록을 통과시킬 수 없다.
+interface ReservedFile {
+  tiers: Record<string, { names?: Array<string | { name: string }>; groups?: Record<string, string[]> }>;
+}
+
+function loadReservedNames(): string[] {
+  const file = path.join(__dirname, "..", "..", "reserved.json");
+  const reserved = JSON.parse(readFileSync(file, "utf8")) as ReservedFile;
+  const names: string[] = [];
+  for (const tier of Object.values(reserved.tiers)) {
+    for (const entry of tier.names ?? []) names.push(typeof entry === "string" ? entry : entry.name);
+    for (const group of Object.values(tier.groups ?? {})) names.push(...group);
+  }
+  return names;
+}
+
+// reserved.json 이전부터 막던 이름. 새로 등록하는 것만 막는다.
+const LEGACY_BLACKLISTED_SUBDOMAINS = [
   "sync", "blog", "tunnel", "papers", "contact", "scheme",
-  "www", "api", "ns1", "ns2", "docs", "status", "dashboard",
-  "assets", "smtp", "mail", "dev", "_dmarc", "_github-challenge-is-an-ai",
-  "_github-challenge-is-an-ai-org",
+  "docs", "status", "dashboard", "assets", "dev",
+  "_github-challenge-is-an-ai", "_github-challenge-is-an-ai-org",
 ];
+
+const BLACKLISTED_SUBDOMAINS = new Set(
+  [...loadReservedNames(), ...LEGACY_BLACKLISTED_SUBDOMAINS].map((n) => n.toLowerCase()),
+);
+
+/** `admin` 과 `x.admin` 은 둘 다 admin.is-an.ai 아래에 있다. */
+function isReservedName(name: string): boolean {
+  const lower = name.toLowerCase();
+  const topLabel = lower.split(".").pop() ?? lower;
+  return BLACKLISTED_SUBDOMAINS.has(lower) || BLACKLISTED_SUBDOMAINS.has(topLabel);
+}
 
 // 구 org 봇 2개는 남겨 둔다 — 이전 전에 열린 PR 이 아직 있을 수 있다.
 const BOT_AUTHORS = [
@@ -141,7 +169,9 @@ function isVendorSubdomain(name: string): boolean {
   return VENDOR_PATTERN.test(name);
 }
 
-function validateSubdomainName(name: string): string | null {
+// checkReserved 는 새로 추가하는 파일에만 켠다. 예약 목록보다 먼저 등록된 이름
+// (reserved.json known_conflicts) 의 소유자는 계속 레코드를 고칠 수 있어야 한다.
+function validateSubdomainName(name: string, checkReserved: boolean): string | null {
   if (name === "schema") return null; // skip schema.json
 
   const dkim = name.match(DKIM_PATTERN);
@@ -153,7 +183,7 @@ function validateSubdomainName(name: string): string | null {
     ) {
       return "Invalid DKIM selector";
     }
-    return validateBaseSubdomainName(dkim[2]);
+    return validateBaseSubdomainName(dkim[2], checkReserved);
   }
 
   // Vendor subdomain pattern
@@ -163,13 +193,13 @@ function validateSubdomainName(name: string): string | null {
     }
     // Validate the base part
     const basePart = name.replace(/^_[a-z0-9-]+\./i, "");
-    return validateBaseSubdomainName(basePart);
+    return validateBaseSubdomainName(basePart, checkReserved);
   }
 
-  return validateBaseSubdomainName(name);
+  return validateBaseSubdomainName(name, checkReserved);
 }
 
-function validateBaseSubdomainName(name: string): string | null {
+function validateBaseSubdomainName(name: string, checkReserved: boolean): string | null {
   if (name.length < 1) return "Subdomain name is too short";
   if (name.length > 63) return "Subdomain name is too long";
   if (name.includes(" ")) return "Subdomain name cannot contain spaces";
@@ -186,7 +216,7 @@ function validateBaseSubdomainName(name: string): string | null {
     }
   }
 
-  if (BLACKLISTED_SUBDOMAINS.includes(name.toLowerCase())) {
+  if (checkReserved && isReservedName(name)) {
     return "Subdomain name is reserved";
   }
 
@@ -247,6 +277,7 @@ function validateRecord(record: RecordDefinition, txtOnly: boolean): string | nu
 async function validateFileContent(
   content: RecordFileContent,
   filePath: string,
+  isAdded: boolean,
 ): Promise<string[]> {
   const errors: string[] = [];
   const subdomain = getSubdomainFromFilename(filePath);
@@ -254,7 +285,7 @@ async function validateFileContent(
   const txtOnly = isVendorSubdomain(subdomain) || dkim !== null;
 
   // Validate subdomain name
-  const nameError = validateSubdomainName(subdomain);
+  const nameError = validateSubdomainName(subdomain, isAdded);
   if (nameError) {
     errors.push(`Subdomain name "${subdomain}": ${nameError}`);
   }
@@ -410,7 +441,7 @@ async function validatePR(): Promise<void> {
       continue;
     }
 
-    const contentErrors = await validateFileContent(content, file);
+    const contentErrors = await validateFileContent(content, file, true);
     for (const err of contentErrors) {
       errors.push({ file, message: err });
     }
@@ -444,7 +475,7 @@ async function validatePR(): Promise<void> {
       continue;
     }
 
-    const contentErrors = await validateFileContent(content, file);
+    const contentErrors = await validateFileContent(content, file, false);
     for (const err of contentErrors) {
       errors.push({ file, message: err });
     }
