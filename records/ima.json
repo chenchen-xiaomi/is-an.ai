@@ -11,7 +11,7 @@
       },
       {
          "type": "TXT",
-         "value": "vc-domain-verify=ima.is-an.ai,efe120e1da8a46cdc824"
+         "value": "_vercel.vc-domain-verify=ima.is-an.ai,efe120e1da8a46cdc824"
       }
    ]
 }
