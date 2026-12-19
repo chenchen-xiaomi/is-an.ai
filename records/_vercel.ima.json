@@ -1,0 +1,13 @@
+{
+   "description": "vercel verification for ima",
+   "owner": {
+      "github_username": "4ruM_Yp0dGH1YwF-sM2JU",
+      "email": "suromadu@noreply.com"
+   },
+   "record": [
+      {
+         "type": "TXT",
+         "value": "vc-domain-verify=ima.is-an.ai,efe120e1da8a46cdc824"
+      }
+   ]
+}
