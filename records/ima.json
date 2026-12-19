@@ -8,10 +8,6 @@
       {
          "type": "CNAME",
          "value": "5f13cde9954cc6e3.vercel-dns-017.com"
-      },
-      {
-         "type": "TXT",
-         "value": "_{vercel.}{vc-domain-verify=ima.is-an.ai,efe120e1da8a46cdc824}"
       }
    ]
 }
