@@ -1,0 +1,13 @@
+{
+   "description": "",
+   "owner": {
+      "github_username": "4ruM_Yp0dGH1YwF-sM2JU",
+      "email": "suromadu@noreply.com"
+   },
+   "record": [
+      {
+         "type": "CNAME",
+         "value": "edge.go.altare.global"
+      }
+   ]
+}
