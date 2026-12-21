@@ -1,0 +1,13 @@
+{
+   "description": "blog",
+   "owner": {
+      "github_username": "sHweqnZnBjIQW9ABsRU_y",
+      "email": "vhfafu@noreply.com"
+   },
+   "record": [
+      {
+         "type": "CNAME",
+         "value": "yfjte.dev"
+      }
+   ]
+}
