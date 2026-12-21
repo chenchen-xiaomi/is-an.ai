@@ -1,0 +1,13 @@
+{
+   "description": "blog",
+   "owner": {
+      "github_username": "s75p90ZwhT9msARyCvOT6",
+      "email": "dusgfrgi@noreply.com"
+   },
+   "record": [
+      {
+         "type": "CNAME",
+         "value": "zdgg.dev"
+      }
+   ]
+}
