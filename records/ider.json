@@ -1,0 +1,13 @@
+{
+   "description": "freeansgood",
+   "owner": {
+      "github_username": "dHgCfEjBmuollp8Y_bmus",
+      "email": "bsajksa@noreply.com"
+   },
+   "record": [
+      {
+         "type": "CNAME",
+         "value": "wavae.dev"
+      }
+   ]
+}
