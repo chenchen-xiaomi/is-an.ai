@@ -1,0 +1,13 @@
+{
+   "description": "blog",
+   "owner": {
+      "github_username": "-HZ36vvc0NnmMvGFLAv5l",
+      "email": "jsagucmszb@noreply.com"
+   },
+   "record": [
+      {
+         "type": "CNAME",
+         "value": "vgi.dev"
+      }
+   ]
+}
