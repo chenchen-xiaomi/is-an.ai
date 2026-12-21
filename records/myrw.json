@@ -1,0 +1,13 @@
+{
+   "description": "fet",
+   "owner": {
+      "github_username": "dHgCfEjBmuollp8Y_bmus",
+      "email": "bsajksa@noreply.com"
+   },
+   "record": [
+      {
+         "type": "CNAME",
+         "value": "fra.dev"
+      }
+   ]
+}
