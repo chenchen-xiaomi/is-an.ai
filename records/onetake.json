@@ -1,0 +1,12 @@
+{
+  "description": "一镜 OneTake - 节点式 AI 视频创作画布",
+  "owner": {
+    "email": "dandushengshidifei@gmail.com"
+  },
+  "record": [
+    {
+      "type": "CNAME",
+      "value": "onetake-eno.pages.dev"
+    }
+  ]
+}
