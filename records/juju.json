@@ -1,0 +1,13 @@
+{
+   "description": "Static site hosting",
+   "owner": {
+      "github_username": "AHu386xI50EuMbkYp_r7X",
+      "email": "ethebee3@noreply.com"
+   },
+   "record": [
+      {
+         "type": "CNAME",
+         "value": "d2t4ubtfjuejkc.cloudfront.net"
+      }
+   ]
+}
